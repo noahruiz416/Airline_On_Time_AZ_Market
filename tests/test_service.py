@@ -15,6 +15,11 @@ from service.train import check_error, fit
 client = TestClient(app)
 
 
+@pytest.fixture(autouse=True)
+def no_key(monkeypatch):
+    monkeypatch.delenv("API_KEY", raising=False)
+
+
 def test_flight_filters():
     csv = io.StringIO(
         "FlightDate,Origin,ArrDelay,DepDelay,TaxiOut,CRSElapsedTime,Distance,"
@@ -58,6 +63,44 @@ def test_predict_uses_the_published_weights():
 @pytest.mark.parametrize("payload", [{}, {"DepDelay": 5, "NASDelay": -1}, {"DepDelay": 5, "typo": 1}])
 def test_predict_rejects_bad_input(payload):
     assert client.post("/predict", json=payload).status_code == 422
+
+
+@pytest.mark.parametrize("number", ["NaN", "Infinity", "1e400"])
+def test_numbers_that_json_cannot_hold_are_rejected(number):
+    response = client.post("/predict", content='{"DepDelay": %s}' % number,
+                           headers={"content-type": "application/json"})
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["body", "DepDelay"]
+
+
+def test_a_key_is_required_everywhere_but_health_and_docs(monkeypatch):
+    monkeypatch.setenv("API_KEY", "clé")
+    routes = [("GET", "/model", None), ("POST", "/predict", {"DepDelay": 30}),
+              ("POST", "/predict/takeoff", {"DepDelay": 40, "TaxiOut": 15, "CRSElapsedTime": 90,
+                                            "Distance": 370})]
+    for method, path, body in routes:
+        for headers in ({}, {"X-API-Key": "wrong"}, {"X-API-Key": ""}):
+            response = client.request(method, path, json=body, headers=headers)
+            assert response.status_code == 401 and "X-API-Key" in response.json()["detail"]
+        right = {"X-API-Key": "clé".encode()}
+        assert client.request(method, path, json=body, headers=right).status_code == 200
+    # The key comes first, whatever else is wrong with the request.
+    assert client.post("/predict", content="{bad").status_code == 401
+    assert client.get("/no-such-route").status_code == 401
+    assert client.get("/model", headers={"Host": "x/health?"}).status_code == 401
+    for path in ("/health", "/docs", "/redoc", "/openapi.json"):
+        assert client.get(path).status_code == 200
+
+
+@pytest.mark.parametrize("key, warnings", [(None, 1), ("", 1), ("secret", 0)])
+def test_an_open_api_logs_one_warning_at_startup(monkeypatch, caplog, key, warnings):
+    monkeypatch.delenv("API_KEY", raising=False)
+    if key is not None:
+        monkeypatch.setenv("API_KEY", key)
+    with TestClient(app) as started:
+        assert started.get("/model").status_code == (401 if key else 200)
+    assert [record.levelname for record in caplog.records if "API_KEY" in record.message] == [
+        "WARNING"] * warnings
 
 
 def test_status_routes():

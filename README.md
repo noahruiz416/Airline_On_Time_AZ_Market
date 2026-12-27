@@ -54,12 +54,19 @@ uvicorn service.app:app          # docs at http://localhost:8000/docs
 ```
 Or with Docker: `docker build -t az-arrival-delay . && docker run -p 8000:8000 az-arrival-delay`
 
-The trained model is in `service/artifacts`, so the API works without retraining. It has no authentication, so put it behind a gateway before exposing it publicly.
+The trained model is in `service/artifacts`, so the API works without retraining.
+
+Set `API_KEY` before exposing the API publicly. Every route except `/health` and the docs pages (`/docs`, `/redoc` and `/openapi.json`) then needs the same value in the `X-API-Key` header, and answers 401 without it. If `API_KEY` is not set, the API is open and logs a warning when it starts.
+```bash
+API_KEY=choose-a-long-random-value uvicorn service.app:app
+curl localhost:8000/model -H 'X-API-Key: choose-a-long-random-value'
+```
+With Docker, add `-e API_KEY=...` to `docker run`.
 
 | Route | Purpose |
 | --- | --- |
 | `POST /predict/takeoff` | Forecast for a flight that has just taken off |
-| `POST /predict` | Original model, for a flight that has landed |
+| `POST /predict` | Original model, for a flight that has landed late |
 | `GET /model` | Coefficients, metrics and training period of both models |
 | `GET /health` | Status |
 
@@ -70,6 +77,8 @@ curl localhost:8000/predict/takeoff -H 'content-type: application/json' -d '{"De
 curl localhost:8000/predict -H 'content-type: application/json' -d '{"DepDelay": 30, "CarrierDelay": 25}'
 # {"predicted_arrival_delay_minutes":28.4}
 ```
+
+`CRSElapsedTime` is the scheduled duration in minutes. Do not subtract the local departure time from the local arrival time: the destination may be in another time zone, and most of Arizona does not observe daylight saving time.
 
 ### Retrain on current data
 `python -m service.train` finds the newest month on the [BTS on-time feed](https://www.transtats.bts.gov/), tests on it, and trains on the 12 months before it. Use `--months` to change that. Each month is a 30 MB download, kept in `.cache/bts`. BTS publishes about two months behind.
