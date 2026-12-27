@@ -1,0 +1,42 @@
+{
+  "intercept": 3.3681859952469253,
+  "coefficients": {
+    "DepDelay": 0.0693620471562073,
+    "CarrierDelay": 0.9160821543546429,
+    "SecurityDelay": 0.9121993498185235,
+    "WeatherDelay": 0.9206649886228622,
+    "NASDelay": 0.9134008528740577,
+    "LateAircraftDelay": 0.9047686023613905
+  },
+  "metrics": {
+    "r2": 0.9957,
+    "mae_minutes": 2.97,
+    "r2_dep_delay_only": 0.9352,
+    "mae_minutes_dep_delay_only": 11.41
+  },
+  "takeoff": {
+    "intercept": -7.376128381781765,
+    "coefficients": {
+      "DepDelay": 1.0027074516601717,
+      "TaxiOut": 0.8776222467448832,
+      "CRSElapsedTime": -0.2613146310181458,
+      "Distance": 0.028411931435519674
+    },
+    "metrics": {
+      "r2": 0.9625,
+      "mae_minutes": 6.71,
+      "accuracy_15_minutes_late": 0.9407
+    },
+    "train_rows": 215725,
+    "test_rows": 19110
+  },
+  "trained_at": "2026-12-27T02:23:05+00:00",
+  "source": "BTS Reporting Carrier On-Time Performance",
+  "train_period": [
+    "2025-10",
+    "2026-09"
+  ],
+  "test_period": "2026-10",
+  "train_rows": 83440,
+  "test_rows": 8366
+}
