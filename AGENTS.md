@@ -7,14 +7,15 @@ This project estimates how late a flight from Phoenix or Tucson will arrive, and
 ```bash
 pip install -r requirements.txt pytest
 python -m pytest tests          # offline
-uvicorn service.app:app         # API docs at http://localhost:8000/docs
+uvicorn service.app:app         # API docs at http://localhost:8000/docs; set API_KEY to require a key
 python -m service.train         # downloads 13 months of flights, about 30 MB each
 ```
 
 ## Rules
 
-- Do not describe R² of 0.996 as prediction accuracy. The delay causes are assigned after a flight lands. With only the departure delay, R² is 0.935.
-- The model covers only flights that arrived late. Say so wherever its results are shown.
+- Do not describe the landed model's R² of 0.996 as prediction accuracy. The delay causes are assigned after a flight lands. With only the departure delay, R² is 0.935.
+- The landed model covers only flights that arrived late. Say so wherever its results are shown. The takeoff model covers all completed flights and uses only what is known at takeoff.
+- Show the takeoff model's results next to the simple rule (`mae_minutes_simple_rule`), because most of its accuracy comes from the departure delay.
 - Test on the newest month and train on earlier months. Never split at random.
 - Keep downloaded flight data in `.cache/bts`, outside Git.
 - Leave the 2022 notebooks as they are unless the owner asks. They record the original work.

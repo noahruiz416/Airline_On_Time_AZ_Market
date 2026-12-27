@@ -10,6 +10,8 @@ There are several common factors used to predict airline flight delays. ‘Natio
 
 At the end of this report I found that the best model takes in 'Dep Delay', 'Carrier Delay', 'Security Delay', 'NAS Delay' and 'Late Aircraft Delay' as input variables in order to predict 'Arrival Delays'. The model is able to predict with 99.58% test accuracy, airline arrival delay times in 2021 based on a model trained with data raning from 2003 - 2020. The potential applications of the model are vast and can be used on an ad-hoc basis to predict arrival delays, given the neccessary input variables. In the report below a in depth discussion of the methods, data, model techniques and more will follow, ending with recommendations and next steps.
 
+**Note, 2026:** the 99.58% is R², not the share of correct predictions, and the model needs delay causes that are only known after landing. [What the accuracy means](#what-the-accuracy-means) gives the figures for a real forecast.
+
 ## Data:
 
 In order to begin this project and create an accurate machine learning model, data was collected from over 33 years. However due to processing constraints and large changes in the airline industry, since 9/11/2002, we restrict our data from 2003 - 2020. Additionally due to a combination of budget and storage constraints, we further constrain the project to flights only originating in Arizona. Specifically the two largest ariports in the state, 'Tuscon Internation Airport' and 'Phoenix Skyharbor Airport'. From here we also narrow our search to flights with "Arrival Delay" greater than 0 minutes. Meaning that there was delay in the given flights arrival. Several factors that may be able to predict arrival delays include National Air Security Delay’, ‘Carrier Delay’, ‘Weather Delay’, ‘Late Aircraft Delay’ and ‘Security Delay’. Additionally, several other factors were tested for predicting arrival delays including ‘Distance’ and ‘Departure Delays’. All 7 of these factors have the potential to predict arrival delays so, various Exploratory Data Analysis techniques and correlation tests were used to find the optimal values to train the model. The data itself was acquired through IBM, who had an aggregated file of about 87 gigabytes, containing airline data from the BTS. In the next section I discuss the cloud tools utilized in the project, in order to harness the large amount of data given.
@@ -92,14 +94,26 @@ The `Retrain` workflow does this on the 28th of each month, after BTS usually pu
 Redeploy the API to pick up a new model.
 
 ### What the accuracy means
-Tested on October 2026:
+Trained on October 2025 to September 2026 and tested on October 2026. Retraining does not update this section, so see `GET /model` for the current figures.
 
 | Model | Flights | R² | Average error |
 | --- | --- | --- | --- |
 | Takeoff | All completed flights | 0.963 | 6.7 minutes |
 | Landed | Arrived late | 0.996 | 3.0 minutes |
 
-The landed model explains delays more than it predicts them. For arrivals 15 or more minutes late, the five causes add up to the arrival delay. The two rows cover different flights, so do not compare them directly. The takeoff model is right about 94% of the time on whether a flight arrives 15 or more minutes late.
+The landed model explains delays more than it predicts them. For arrivals 15 or more minutes late, the five causes add up to the arrival delay. With only the departure delay, its R² is 0.935 and its average error 11.4 minutes. The two rows cover different flights, so do not compare them directly.
+
+Most of the takeoff forecast comes from the departure delay itself. On the same October flights:
+
+| Forecast | Average error | Right about 15 or more minutes late |
+| --- | --- | --- |
+| Always "not late" | | 73.3% |
+| Departure delay, unchanged | 11.0 minutes | 89.9% |
+| Departure delay less the time usually made up | 9.1 minutes | 91.6% |
+| Simple rule: departure delay plus taxi time, less the time usually made up | 7.1 minutes | 93.5% |
+| Takeoff model | 6.7 minutes | 94.1% |
+
+The takeoff model caught 87% of the flights that arrived 15 or more minutes late, and 90% of its late forecasts were right. Trained and tested the same way on July, August and September 2026, its average error was 6.4 to 6.8 minutes. In those months it caught 81% to 82% of late flights, and its forecasts were 0.1 to 2.4 minutes too low on average. The forecast is a single number with no range, and it was trained only on domestic flights from Phoenix and Tucson.
 
 ### Tests
 `pip install pytest && python -m pytest tests`
