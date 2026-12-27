@@ -89,7 +89,7 @@ The `Retrain` workflow does this on the 28th of each month, after BTS usually pu
 - a download fails, or a month has less than half the usual number of flights or none from one airport
 - the average error grows by more than half
 - the new model's error is over 10% higher than the old model's on the same flights
-- the takeoff model does not beat the simple rule described below
+- the takeoff model's error is over 10% higher than that of the simple rule described below
 
 Redeploy the API to pick up a new model.
 
@@ -113,7 +113,7 @@ Most of the takeoff forecast comes from the departure delay itself. On the same 
 | Simple rule: departure delay plus taxi time, less the time usually made up | 7.1 minutes | 93.5% |
 | Takeoff model | 6.7 minutes | 94.1% |
 
-The takeoff model caught 87% of the flights that arrived 15 or more minutes late, and 90% of its late forecasts were right. Trained and tested the same way on July, August and September 2026, its average error was 6.4 to 6.8 minutes. In those months it caught 81% to 82% of late flights, and its forecasts were 0.1 to 2.4 minutes too low on average. The forecast is a single number with no range, and it was trained only on domestic flights from Phoenix and Tucson.
+The takeoff model caught 87% of the flights that arrived 15 or more minutes late, and 90% of its late forecasts were right. Trained and tested the same way on July, August and September 2026, its average error was 6.4 to 6.7 minutes. In those months it caught 81% to 82% of late flights, and its forecasts were 0.1 to 2.4 minutes too low on average. The forecast is a single number with no range, and it was trained only on domestic flights from Phoenix and Tucson.
 
 ### Tests
 `pip install pytest && python -m pytest tests`

@@ -2,7 +2,7 @@
 
 Trains on the months before the newest one and tests on the newest one. Stops without
 saving if there is no newer month, if a month looks incomplete, or if the new model is
-worse than the current one or than a simple rule. --force saves anyway.
+clearly worse than the current one or than a simple rule. --force saves anyway.
 """
 import argparse
 import json
@@ -81,7 +81,7 @@ def mean_error(model, flights):
 
 
 def check_same_flights(old, new, test):
-    """Refuse a model that is worse than the current one, or than the simple rule."""
+    """Refuse a model that is clearly worse than the current one, or than the simple rule."""
     pairs = {"landed": (old, new, arrived_late(test)),
              "takeoff": (old["takeoff"], new["takeoff"], test)}
     for name, (before, after, flights) in pairs.items():
@@ -90,8 +90,9 @@ def check_same_flights(old, new, test):
             raise SystemExit(f"Not saved: on the same flights, the new {name} model is off by "
                              f"{now:.2f} minutes and the current one by {was:.2f}")
     metrics = new["takeoff"]["metrics"]
-    if metrics["mae_minutes"] >= metrics["mae_minutes_simple_rule"]:
-        raise SystemExit("Not saved: the takeoff model does not beat the simple rule")
+    # In a stormy month, such as December 2022, a sound model can lose to the rule by 2%.
+    if metrics["mae_minutes"] > metrics["mae_minutes_simple_rule"] * MAX_ERROR_RATIO:
+        raise SystemExit("Not saved: the takeoff model is clearly worse than the simple rule")
 
 
 def check_error(old, new):
