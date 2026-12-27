@@ -73,6 +73,23 @@ def test_numbers_that_json_cannot_hold_are_rejected(number):
     assert response.json()["detail"][0]["loc"] == ["body", "DepDelay"]
 
 
+@pytest.mark.parametrize("kind, content", [
+    ("application/json", rb'{"DepDelay": "\ud800"}'), ("application/json", rb'{"DepDelay": 5, "\ud800": 1}'),
+    ("text/plain", b"\xff")], ids=["half character", "half character in a name", "not text"])
+def test_input_that_cannot_be_repeated_is_rejected(kind, content):
+    response = client.post("/predict", content=content, headers={"content-type": kind})
+    assert response.status_code == 422 and response.json()["detail"][0]["msg"]
+
+
+def test_open_paths_stay_open_behind_a_path_prefix(monkeypatch):
+    monkeypatch.setenv("API_KEY", "secret")
+    prefixed = TestClient(app, root_path="/api")
+    for path in ("/api/health", "/api/docs", "/api/openapi.json"):
+        assert prefixed.get(path).status_code == 200
+    for path in ("/api/model", "/model", "/api/health/model", "/apihealth", "/api/api/health"):
+        assert prefixed.get(path).status_code == 401
+
+
 def test_a_key_is_required_everywhere_but_health_and_docs(monkeypatch):
     monkeypatch.setenv("API_KEY", "clé")
     routes = [("GET", "/model", None), ("POST", "/predict", {"DepDelay": 30}),

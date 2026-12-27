@@ -8,8 +8,7 @@ import logging
 import os
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Security
-from fastapi.encoders import jsonable_encoder
+from fastapi import FastAPI, Response, Security
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import APIKeyHeader
@@ -40,17 +39,19 @@ async def require_key(request, call_next):
     # Headers arrive as latin-1 text. Bytes let compare_digest accept any character.
     sent = request.headers.get("X-API-Key", "").encode("latin-1")
     # Not request.url.path, which is built from the Host header the caller sends.
-    if expected and request.scope["path"] not in OPEN_PATHS and not hmac.compare_digest(
-            sent, expected.encode()):
+    # Behind a proxy, uvicorn --root-path puts the prefix in front of the path.
+    path = request.scope["path"].removeprefix(request.scope.get("root_path", ""))
+    if expected and path not in OPEN_PATHS and not hmac.compare_digest(sent, expected.encode()):
         return JSONResponse({"detail": "Missing or wrong X-API-Key header"}, status_code=401)
     return await call_next(request)
 
 
 @app.exception_handler(RequestValidationError)
 def invalid_request(request, error):
-    # The error repeats the input. JSON has no NaN or Infinity, so those become text.
-    detail = json.loads(json.dumps(jsonable_encoder(error.errors())), parse_constant=str)
-    return JSONResponse({"detail": detail}, status_code=422)
+    # Leave out the input, which can hold NaN or bytes that a JSON answer cannot repeat.
+    detail = [{key: item[key] for key in ("type", "loc", "msg")} for item in error.errors()]
+    # json.dumps escapes half characters in field names. JSONResponse fails on them.
+    return Response(json.dumps({"detail": detail}), 422, media_type="application/json")
 
 
 class Flight(BaseModel):
