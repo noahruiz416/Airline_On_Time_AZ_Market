@@ -41,3 +41,35 @@ After learning about the distribution of airline delay times, scatterplots were 
 <img width="497" alt="Screen Shot 2022-03-07 at 9 55 02 AM" src="https://user-images.githubusercontent.com/88412646/157090403-3cd20ddf-5a58-4b05-8755-e545b4c2e86e.png">
 
 <img width="473" alt="Screen Shot 2022-03-07 at 9 55 20 AM" src="https://user-images.githubusercontent.com/88412646/157090451-c9cdfedf-9a44-44e0-aa85-fd9526d8a9ed.png">
+
+## API
+Estimates arrival delay with the six-variable regression from `Airline_Model.ipynb`, refit on current flights.
+
+### Run it
+```bash
+pip install -r requirements.txt
+uvicorn service.app:app          # docs at http://localhost:8000/docs
+```
+Or with Docker: `docker build -t az-arrival-delay . && docker run -p 8000:8000 az-arrival-delay`
+
+The trained model is in `service/artifacts`, so the API works without retraining. It has no authentication, so put it behind a gateway before exposing it publicly.
+
+| Route | Purpose |
+| --- | --- |
+| `POST /predict` | Arrival delay in minutes for one flight |
+| `GET /model` | Coefficients, metrics and training period |
+| `GET /health` | Status |
+
+```bash
+curl localhost:8000/predict -H 'content-type: application/json' -d '{"DepDelay": 30, "CarrierDelay": 25}'
+# {"predicted_arrival_delay_minutes":28.4}
+```
+
+### Retrain on current data
+`python -m service.train` finds the newest month on the [BTS on-time feed](https://www.transtats.bts.gov/), tests on it, and trains on the 12 months before it. Use `--months` to change that. Each month is a 30 MB download, kept in `.cache/bts`. BTS publishes about two months behind. Restart the API afterwards.
+
+### What the accuracy means
+R² is 0.996 on the test month, but the model explains delays more than it predicts them. BTS assigns the five delay causes after a flight lands, and for arrivals 15 or more minutes late they add up to the arrival delay. With only the departure delay, which is known at takeoff, R² is 0.935 and the average error rises from 3 to 11 minutes. The model also only covers flights that arrived late.
+
+### Tests
+`pip install pytest && python -m pytest tests`

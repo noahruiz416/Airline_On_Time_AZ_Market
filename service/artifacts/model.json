@@ -1,0 +1,26 @@
+{
+  "intercept": 3.3681859952469253,
+  "coefficients": {
+    "DepDelay": 0.0693620471562073,
+    "CarrierDelay": 0.9160821543546429,
+    "SecurityDelay": 0.9121993498185235,
+    "WeatherDelay": 0.9206649886228622,
+    "NASDelay": 0.9134008528740577,
+    "LateAircraftDelay": 0.9047686023613905
+  },
+  "metrics": {
+    "r2": 0.9957,
+    "mae_minutes": 2.97,
+    "r2_dep_delay_only": 0.9352,
+    "mae_minutes_dep_delay_only": 11.41
+  },
+  "trained_at": "2026-12-27T00:50:09+00:00",
+  "source": "BTS Reporting Carrier On-Time Performance",
+  "train_period": [
+    "2025-10",
+    "2026-09"
+  ],
+  "test_period": "2026-10",
+  "train_rows": 83440,
+  "test_rows": 8366
+}
