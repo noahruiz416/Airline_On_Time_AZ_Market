@@ -45,9 +45,9 @@ After learning about the distribution of airline delay times, scatterplots were 
 <img width="473" alt="Screen Shot 2022-03-07 at 9 55 20 AM" src="https://user-images.githubusercontent.com/88412646/157090451-c9cdfedf-9a44-44e0-aa85-fd9526d8a9ed.png">
 
 ## API
-Estimates arrival delay for flights leaving Phoenix and Tucson, with two linear regressions refit on current flights:
-- **Takeoff:** a forecast from what is known once the plane is in the air. Use this one to predict.
-- **Landed:** the original six-variable model from `Airline_Model.ipynb`. It needs the delay causes, which BTS assigns after landing.
+The API estimates the arrival delay of flights leaving Phoenix and Tucson, using two linear regressions that were refit on current flights:
+- Takeoff: a forecast that only uses what is known once the plane is in the air. This is the one to use for prediction.
+- Landed: the original six-variable model from `Airline_Model.ipynb`. It needs the delay causes, which BTS assigns after landing.
 
 ### Run it
 ```bash
@@ -58,7 +58,7 @@ Or with Docker: `docker build -t az-arrival-delay . && docker run -p 8000:8000 a
 
 The trained model is in `service/artifacts`, so the API works without retraining.
 
-Set `API_KEY` before exposing the API publicly. Every route except `/health` and the docs pages (`/docs`, `/redoc` and `/openapi.json`) then needs the same value in the `X-API-Key` header, and answers 401 without it. If `API_KEY` is not set, the API is open and logs a warning when it starts.
+Before exposing the API publicly, set `API_KEY`. After this, every route except `/health` and the docs pages (`/docs`, `/redoc` and `/openapi.json`) needs the same value in the `X-API-Key` header, and answers 401 without it. However, if `API_KEY` is not set, the API is open and logs a warning when it starts.
 ```bash
 API_KEY=choose-a-long-random-value uvicorn service.app:app
 curl localhost:8000/model -H 'X-API-Key: choose-a-long-random-value'
@@ -80,30 +80,30 @@ curl localhost:8000/predict -H 'content-type: application/json' -d '{"DepDelay":
 # {"predicted_arrival_delay_minutes":28.4}
 ```
 
-`CRSElapsedTime` is the scheduled duration in minutes. Do not subtract the local departure time from the local arrival time: the destination may be in another time zone, and most of Arizona does not observe daylight saving time.
+`CRSElapsedTime` is the scheduled duration in minutes. Do not subtract the local departure time from the local arrival time, since the destination may be in another time zone and most of Arizona does not observe daylight saving time.
 
 ### Retrain on current data
-`python -m service.train` finds the newest month on the [BTS on-time feed](https://www.transtats.bts.gov/), tests on it, and trains on the 12 months before it. Use `--months` to change that. Each month is a 30 MB download, kept in `.cache/bts`. BTS publishes about two months behind.
+`python -m service.train` finds the newest month on the [BTS on-time feed](https://www.transtats.bts.gov/), tests on it, and trains on the 12 months before it. Use `--months` to change that. Each month is a download of around 30 MB, which is kept in `.cache/bts`. BTS publishes about two months behind.
 
-The `Retrain` workflow does this on the 28th of each month, after BTS usually publishes, runs the tests and commits the new model to the default branch. You can also start it from the Actions tab. It fails and keeps the old model when:
+The `Retrain` workflow does this on the 28th of each month, since BTS has usually published by then. From here it runs the tests and commits the new model to the default branch. You can also start it from the Actions tab. However, it fails and keeps the old model when:
 - a download fails, or a month has less than half the usual number of flights or none from one airport
 - the average error grows by more than half
 - the new model's error is over 10% higher than the old model's on the same flights
 - the takeoff model's error is over 10% higher than that of the simple rule described below
 
-Redeploy the API to pick up a new model.
+After a new model is committed, redeploy the API to pick it up.
 
 ### What the accuracy means
-Trained on October 2025 to September 2026 and tested on October 2026. Retraining does not update this section, so see `GET /model` for the current figures.
+Both models were trained on October 2025 to September 2026 and tested on October 2026. Retraining does not update this section, so see `GET /model` for the current figures.
 
 | Model | Flights | R² | Average error |
 | --- | --- | --- | --- |
 | Takeoff | All completed flights | 0.963 | 6.7 minutes |
 | Landed | Arrived late | 0.996 | 3.0 minutes |
 
-The landed model explains delays more than it predicts them. For arrivals 15 or more minutes late, the five causes add up to the arrival delay. With only the departure delay, its R² is 0.935 and its average error 11.4 minutes. The two rows cover different flights, so do not compare them directly.
+Though the landed model has the higher R², it explains delays more than it predicts them. This is because the five causes add up to the arrival delay for arrivals 15 or more minutes late. With only the departure delay, its R² is 0.935 and its average error is 11.4 minutes. The two rows also cover different flights, so they should not be compared directly.
 
-Most of the takeoff forecast comes from the departure delay itself. On the same October flights:
+Most of the takeoff forecast comes from the departure delay itself. Because of this, we compare it with simpler forecasts on the same October flights:
 
 | Forecast | Average error | Right about 15 or more minutes late |
 | --- | --- | --- |
@@ -113,7 +113,7 @@ Most of the takeoff forecast comes from the departure delay itself. On the same 
 | Simple rule: departure delay plus taxi time, less the time usually made up | 7.1 minutes | 93.5% |
 | Takeoff model | 6.7 minutes | 94.1% |
 
-The takeoff model caught 87% of the flights that arrived 15 or more minutes late, and 90% of its late forecasts were right. Trained and tested the same way on July, August and September 2026, its average error was 6.4 to 6.7 minutes. In those months it caught 81% to 82% of late flights, and its forecasts were 0.1 to 2.4 minutes too low on average. The forecast is a single number with no range, and it was trained only on domestic flights from Phoenix and Tucson.
+The takeoff model caught 87% of the flights that arrived 15 or more minutes late, and 90% of its late forecasts were right. When trained and tested the same way on July, August and September 2026, its average error was 6.4 to 6.7 minutes. However, in those months it only caught 81% to 82% of late flights, and its forecasts were 0.1 to 2.4 minutes too low on average. The forecast is a single number with no range, and it was trained only on domestic flights from Phoenix and Tucson.
 
 ### Tests
 `pip install pytest && python -m pytest tests`
