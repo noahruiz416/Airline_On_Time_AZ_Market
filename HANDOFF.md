@@ -14,6 +14,7 @@ The regression is refit on recent flights and served by the API in `service/`.
 
 | Task | Branch | Who | Where it stands |
 | --- | --- | --- | --- |
+| Audit the API, the takeoff forecast and the monthly retraining; add optional API key authentication | `claude/sharp-maxwell-ig09au` | Claude Code | Started 2026-12-27 from `claude/quirky-cerf-mo3bus`. |
 | Serve the model as an API | `claude/quirky-cerf-mo3bus` | Claude Code | The first version is pushed. That session was still working on 2026-12-27, so check the branch for newer commits. No pull request is open. |
 
 ## Next
