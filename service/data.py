@@ -16,6 +16,8 @@ CACHE = Path(os.environ.get("BTS_CACHE", ".cache/bts"))
 ORIGINS = ["PHX", "TUS"]
 FEATURES = ["DepDelay", "CarrierDelay", "SecurityDelay", "WeatherDelay", "NASDelay",
             "LateAircraftDelay"]
+# Known once the plane is in the air. The schedule fields are in minutes and miles.
+TAKEOFF_FEATURES = ["DepDelay", "TaxiOut", "CRSElapsedTime", "Distance"]
 TARGET = "ArrDelay"
 
 
@@ -52,16 +54,23 @@ def download(year, month):
     return path
 
 
-def delayed_arizona_flights(source):
-    """Apply the filter from SQL_QUERY.sql: PHX or TUS departures that arrived late."""
-    flights = pd.read_csv(source, usecols=["FlightDate", "Origin", TARGET, *FEATURES])
-    flights = flights[flights["Origin"].isin(ORIGINS) & (flights[TARGET] > 0)]
+def arizona_flights(source):
+    """PHX and TUS departures that reached their destination, late or not."""
+    columns = {"Origin", TARGET, *FEATURES, *TAKEOFF_FEATURES}
+    flights = pd.read_csv(source, usecols=lambda name: name in columns)
+    # Cancelled and diverted flights have no arrival delay.
+    flights = flights[flights["Origin"].isin(ORIGINS)].dropna(subset=[TARGET, *TAKEOFF_FEATURES])
     # BTS leaves the causes blank for arrivals under 15 minutes late.
     return flights.fillna(0).reset_index(drop=True)
+
+
+def arrived_late(flights):
+    """The rest of the filter in SQL_QUERY.sql, for the original model only."""
+    return flights[flights[TARGET] > 0]
 
 
 def load_month(year, month):
     with zipfile.ZipFile(download(year, month)) as archive:
         name = next(n for n in archive.namelist() if n.endswith(".csv"))
         with archive.open(name) as source:
-            return delayed_arizona_flights(source)
+            return arizona_flights(source)

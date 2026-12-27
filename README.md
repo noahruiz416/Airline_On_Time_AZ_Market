@@ -43,7 +43,9 @@ After learning about the distribution of airline delay times, scatterplots were 
 <img width="473" alt="Screen Shot 2022-03-07 at 9 55 20 AM" src="https://user-images.githubusercontent.com/88412646/157090451-c9cdfedf-9a44-44e0-aa85-fd9526d8a9ed.png">
 
 ## API
-Estimates arrival delay with the six-variable regression from `Airline_Model.ipynb`, refit on current flights.
+Estimates arrival delay for flights leaving Phoenix and Tucson, with two linear regressions refit on current flights:
+- **Takeoff:** a forecast from what is known once the plane is in the air. Use this one to predict.
+- **Landed:** the original six-variable model from `Airline_Model.ipynb`. It needs the delay causes, which BTS assigns after landing.
 
 ### Run it
 ```bash
@@ -56,20 +58,33 @@ The trained model is in `service/artifacts`, so the API works without retraining
 
 | Route | Purpose |
 | --- | --- |
-| `POST /predict` | Arrival delay in minutes for one flight |
-| `GET /model` | Coefficients, metrics and training period |
+| `POST /predict/takeoff` | Forecast for a flight that has just taken off |
+| `POST /predict` | Original model, for a flight that has landed |
+| `GET /model` | Coefficients, metrics and training period of both models |
 | `GET /health` | Status |
 
 ```bash
+curl localhost:8000/predict/takeoff -H 'content-type: application/json' -d '{"DepDelay": 40, "TaxiOut": 15, "CRSElapsedTime": 90, "Distance": 370}'
+# {"predicted_arrival_delay_minutes":32.9,"at_least_15_minutes_late":true}
+
 curl localhost:8000/predict -H 'content-type: application/json' -d '{"DepDelay": 30, "CarrierDelay": 25}'
 # {"predicted_arrival_delay_minutes":28.4}
 ```
 
 ### Retrain on current data
-`python -m service.train` finds the newest month on the [BTS on-time feed](https://www.transtats.bts.gov/), tests on it, and trains on the 12 months before it. Use `--months` to change that. Each month is a 30 MB download, kept in `.cache/bts`. BTS publishes about two months behind. Restart the API afterwards.
+`python -m service.train` finds the newest month on the [BTS on-time feed](https://www.transtats.bts.gov/), tests on it, and trains on the 12 months before it. Use `--months` to change that. Each month is a 30 MB download, kept in `.cache/bts`. BTS publishes about two months behind.
+
+The `Retrain` workflow does this on the 28th of each month, after BTS usually publishes, runs the tests and commits the new model to the default branch. You can also start it from the Actions tab. If the average error grows by more than half, it fails and keeps the old model. Redeploy the API to pick up a new model.
 
 ### What the accuracy means
-R² is 0.996 on the test month, but the model explains delays more than it predicts them. BTS assigns the five delay causes after a flight lands, and for arrivals 15 or more minutes late they add up to the arrival delay. With only the departure delay, which is known at takeoff, R² is 0.935 and the average error rises from 3 to 11 minutes. The model also only covers flights that arrived late.
+Tested on October 2026:
+
+| Model | Flights | R² | Average error |
+| --- | --- | --- | --- |
+| Takeoff | All completed flights | 0.963 | 6.7 minutes |
+| Landed | Arrived late | 0.996 | 3.0 minutes |
+
+The landed model explains delays more than it predicts them. For arrivals 15 or more minutes late, the five causes add up to the arrival delay. The two rows cover different flights, so do not compare them directly. The takeoff model is right about 94% of the time on whether a flight arrives 15 or more minutes late.
 
 ### Tests
 `pip install pytest && python -m pytest tests`

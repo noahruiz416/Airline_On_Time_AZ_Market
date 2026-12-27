@@ -22,6 +22,21 @@ class Flight(BaseModel):
     LateAircraftDelay: float = Field(0, ge=0, le=5000)
 
 
+class Departure(BaseModel):
+    """What is known once a flight is in the air."""
+    model_config = ConfigDict(extra="forbid")
+
+    DepDelay: float = Field(ge=-1440, le=5000, description="Minutes. Negative when it left early")
+    TaxiOut: float = Field(ge=0, le=600, description="Minutes from gate to takeoff")
+    CRSElapsedTime: float = Field(gt=0, le=1000, description="Scheduled gate to gate minutes")
+    Distance: float = Field(gt=0, le=6000, description="Miles")
+
+
+def regression(model, inputs):
+    return model["intercept"] + sum(
+        weight * getattr(inputs, name) for name, weight in model["coefficients"].items())
+
+
 @app.get("/health")
 def health():
     return {"status": "ok", "trained_at": MODEL["trained_at"]}
@@ -34,6 +49,13 @@ def model():
 
 @app.post("/predict")
 def predict(flight: Flight):
-    minutes = MODEL["intercept"] + sum(
-        weight * getattr(flight, name) for name, weight in MODEL["coefficients"].items())
-    return {"predicted_arrival_delay_minutes": round(minutes, 1)}
+    """The original model. BTS assigns the causes after landing, so this cannot forecast."""
+    return {"predicted_arrival_delay_minutes": round(regression(MODEL, flight), 1)}
+
+
+@app.post("/predict/takeoff")
+def predict_takeoff(departure: Departure):
+    """Forecast a flight that has just taken off. Negative means early."""
+    minutes = regression(MODEL["takeoff"], departure)
+    return {"predicted_arrival_delay_minutes": round(minutes, 1),
+            "at_least_15_minutes_late": minutes >= 15}
