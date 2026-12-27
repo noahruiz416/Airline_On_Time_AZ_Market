@@ -74,7 +74,13 @@ curl localhost:8000/predict -H 'content-type: application/json' -d '{"DepDelay":
 ### Retrain on current data
 `python -m service.train` finds the newest month on the [BTS on-time feed](https://www.transtats.bts.gov/), tests on it, and trains on the 12 months before it. Use `--months` to change that. Each month is a 30 MB download, kept in `.cache/bts`. BTS publishes about two months behind.
 
-The `Retrain` workflow does this on the 28th of each month, after BTS usually publishes, runs the tests and commits the new model to the default branch. You can also start it from the Actions tab. If the average error grows by more than half, it fails and keeps the old model. Redeploy the API to pick up a new model.
+The `Retrain` workflow does this on the 28th of each month, after BTS usually publishes, runs the tests and commits the new model to the default branch. You can also start it from the Actions tab. It fails and keeps the old model when:
+- a download fails, or a month has less than half the usual number of flights or none from one airport
+- the average error grows by more than half
+- the new model's error is over 10% higher than the old model's on the same flights
+- the takeoff model does not beat the simple rule described below
+
+Redeploy the API to pick up a new model.
 
 ### What the accuracy means
 Tested on October 2026:

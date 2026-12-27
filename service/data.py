@@ -49,6 +49,10 @@ def download(year, month):
             with partial.open("wb") as out:
                 for chunk in response.iter_bytes():
                     out.write(chunk)
+        # BTS can answer with a web page instead of the file. Do not cache that.
+        if not zipfile.is_zipfile(partial):
+            partial.unlink()
+            raise RuntimeError(f"BTS did not send a zip file for {year}-{month:02d}. Try again later.")
         # Rename last so an interrupted download is never mistaken for a finished one.
         partial.rename(path)
     return path

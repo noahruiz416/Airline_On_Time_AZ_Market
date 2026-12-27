@@ -1,4 +1,5 @@
 import io
+import json
 from datetime import date
 
 import httpx
@@ -7,7 +8,7 @@ import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
-from service import data
+from service import data, train
 from service.app import MODEL, app
 from service.train import check_error, fit
 
@@ -79,3 +80,86 @@ def test_a_much_worse_model_is_not_saved():
     check_error(model(3, 7), model(3.5, 8))
     with pytest.raises(SystemExit, match="takeoff"):
         check_error(model(3, 7), model(3, 20))
+
+
+def test_a_web_page_in_place_of_the_zip_is_not_cached(monkeypatch, tmp_path):
+    page = httpx.MockTransport(lambda request: httpx.Response(200, text="<html>Maintenance</html>"))
+    monkeypatch.setattr(httpx, "stream", httpx.Client(transport=page).stream)
+    monkeypatch.setattr(data, "CACHE", tmp_path)
+    with pytest.raises(RuntimeError, match="2026-10"):
+        data.load_month(2026, 10)
+    assert not list(tmp_path.iterdir())
+
+
+def flights(rows, seed, noise=5):
+    """Flights that arrive as late as they left, plus taxi time, less 15 minutes and 1 per 100 miles."""
+    rng = np.random.default_rng(seed)
+    frame = pd.DataFrame(0.0, index=range(rows), columns=data.FEATURES)
+    frame["Origin"] = np.where(np.arange(rows) % 10, "PHX", "TUS")
+    frame["DepDelay"] = rng.uniform(-10, 120, rows)
+    frame["TaxiOut"] = rng.uniform(5, 40, rows)
+    frame["Distance"] = rng.uniform(100, 3000, rows)
+    frame["CRSElapsedTime"] = 40 + frame["Distance"] / 8
+    frame["ArrDelay"] = (frame["DepDelay"] + frame["TaxiOut"] - 15 - frame["Distance"] / 100
+                         + rng.normal(0, noise, rows))
+    return frame
+
+
+@pytest.fixture
+def retrain(monkeypatch, tmp_path):
+    """Runs the training command on made-up months. Returns the saved model, or None if unchanged."""
+    path = tmp_path / "model.json"
+    monkeypatch.setattr(train, "ARTIFACT", path)
+
+    def run(newest, months=None, current=None, *options):
+        months = months or {}
+        monkeypatch.setattr(train, "latest_month", lambda: newest)
+        monkeypatch.setattr(train, "load_month", lambda year, month: months.get(
+            (year, month), flights(1000, year * 12 + month)))
+        monkeypatch.setattr("sys.argv", ["train", "--months", "3", *options])
+        before = json.dumps(current)
+        path.write_text(before)
+        train.main()
+        after = path.read_text()
+        return None if after == before else json.loads(after)
+    return run
+
+
+@pytest.fixture
+def current(retrain):
+    return retrain((2026, 9), None, {"test_period": "2026-08"}, "--force")
+
+
+def test_retraining_saves_a_model_tested_on_the_newest_month(retrain, current):
+    saved = retrain((2026, 10), None, current)
+    assert saved["test_period"] == "2026-10" and saved["train_period"] == ["2026-07", "2026-09"]
+    metrics = saved["takeoff"]["metrics"]
+    assert metrics["mae_minutes"] < metrics["mae_minutes_simple_rule"]
+
+
+@pytest.mark.parametrize("newest", [(2026, 9), (2026, 8)])
+def test_retraining_needs_a_newer_month(retrain, current, newest):
+    assert retrain(newest, None, current) is None
+
+
+@pytest.mark.parametrize("month", [(2026, 10), (2026, 8)])
+@pytest.mark.parametrize("partial", [
+    flights(300, 0), flights(1000, 0).assign(Origin="PHX")], ids=["few flights", "no Tucson"])
+def test_an_incomplete_month_is_refused(retrain, current, month, partial):
+    with pytest.raises(SystemExit, match="looks incomplete"):
+        retrain((2026, 10), {month: partial}, current)
+
+
+def test_a_model_worse_than_the_current_one_is_refused(retrain, current):
+    shifted = flights(1000, 0)
+    shifted["ArrDelay"] += 4
+    with pytest.raises(SystemExit, match="on the same flights"):
+        retrain((2026, 10), {(2026, month): shifted for month in (7, 8, 9)}, current)
+
+
+def test_a_takeoff_model_must_beat_the_simple_rule():
+    test = flights(200, 0)
+    model = {"intercept": 0, "coefficients": {"DepDelay": 1}}
+    takeoff = model | {"metrics": {"mae_minutes": 8, "mae_minutes_simple_rule": 7}}
+    with pytest.raises(SystemExit, match="simple rule"):
+        train.check_same_flights(model | {"takeoff": takeoff}, model | {"takeoff": takeoff}, test)
